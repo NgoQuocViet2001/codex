@@ -40,6 +40,7 @@ use core_test_support::PathExt;
 use core_test_support::responses::mount_models_once;
 use core_test_support::responses::strip_response_item_ids_from_json;
 use pretty_assertions::assert_eq;
+use std::collections::BTreeSet;
 use std::time::Duration;
 use tempfile::tempdir;
 use wiremock::MockServer;
@@ -1408,6 +1409,89 @@ async fn resume_stopped_thread_from_rollout_spawns_new_thread() {
     assert_eq!(resumed.thread_id, source.thread_id);
     assert!(!Arc::ptr_eq(&resumed.thread, &source.thread));
 
+    resumed
+        .thread
+        .shutdown_and_wait()
+        .await
+        .expect("shutdown resumed thread");
+}
+
+#[tokio::test]
+async fn resume_restores_the_persisted_mcp_server_allowlist() {
+    let temp_dir = tempdir().expect("tempdir");
+    let mut config = test_config().await;
+    config.codex_home = temp_dir.path().join("codex-home").abs();
+    config.cwd = config.codex_home.abs();
+    config.mcp_server_allowlist = Some(BTreeSet::new());
+    std::fs::create_dir_all(&config.codex_home).expect("create codex home");
+
+    let auth_manager =
+        AuthManager::from_auth_for_testing(CodexAuth::create_dummy_chatgpt_auth_for_testing());
+    let manager = ThreadManager::new(
+        &config,
+        auth_manager.clone(),
+        build_models_manager(&config, auth_manager.clone()),
+        crate::CodexAppsToolsCache::default(),
+        SessionSource::Exec,
+        Arc::new(codex_exec_server::EnvironmentManager::default_for_tests()),
+        empty_extension_registry(),
+        Arc::new(crate::test_support::EmptyUserInstructionsProvider),
+        /*analytics_events_client*/ None,
+        thread_store_from_config(&config, /*state_db*/ None),
+        /*agent_graph_store*/ None,
+        TEST_INSTALLATION_ID.to_string(),
+        /*attestation_provider*/ None,
+        /*external_time_provider*/ None,
+    );
+
+    let source = manager
+        .start_thread(StartThreadOptions::new(config.clone()))
+        .await
+        .expect("start source thread");
+    source.thread.ensure_rollout_materialized().await;
+    source
+        .thread
+        .flush_rollout()
+        .await
+        .expect("flush source rollout");
+    let rollout_path = source
+        .thread
+        .rollout_path()
+        .expect("source rollout path should exist");
+    let persisted_history = RolloutRecorder::get_rollout_history(&rollout_path)
+        .await
+        .expect("read source rollout");
+    let persisted_allowlist = persisted_history
+        .get_rollout_items()
+        .iter()
+        .find_map(|item| match item {
+            RolloutItem::SessionMeta(line) => line.meta.mcp_server_allowlist.as_ref(),
+            _ => None,
+        });
+    assert_eq!(persisted_allowlist, Some(&Vec::<String>::new()));
+    source
+        .thread
+        .shutdown_and_wait()
+        .await
+        .expect("shutdown source thread");
+
+    let mut current_config = config;
+    current_config.mcp_server_allowlist = Some(BTreeSet::from(["later-added".to_string()]));
+    let resumed = manager
+        .resume_thread_from_rollout(
+            current_config,
+            rollout_path,
+            auth_manager,
+            /*parent_trace*/ None,
+            ClientMcpExtensions::default(),
+        )
+        .await
+        .expect("resume source thread");
+    assert_eq!(
+        resumed.thread.config().await.mcp_server_allowlist,
+        Some(BTreeSet::new()),
+        "cold resume must not broaden a persisted deny-all grant"
+    );
     resumed
         .thread
         .shutdown_and_wait()

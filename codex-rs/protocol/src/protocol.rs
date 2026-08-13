@@ -2897,6 +2897,13 @@ pub struct SessionMeta {
     /// Capability roots selected for this thread by the hosting platform.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub selected_capability_roots: Vec<SelectedCapabilityRoot>,
+    /// Exact MCP server names granted to this thread when it was spawned.
+    ///
+    /// Missing on legacy rollouts, which preserves their inherit-all behavior. An empty list is
+    /// an explicit deny-all grant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub mcp_server_allowlist: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_mode: Option<String>,
     #[serde(default)]
@@ -2938,6 +2945,7 @@ impl Default for SessionMeta {
             base_instructions: None,
             dynamic_tools: None,
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             memory_mode: None,
             history_mode: ThreadHistoryMode::default(),
             history_base: None,

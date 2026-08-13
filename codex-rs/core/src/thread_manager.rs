@@ -1692,7 +1692,7 @@ impl ThreadManagerState {
             user_shell_override,
         } = request;
         let StartThreadOptions {
-            config,
+            mut config,
             allow_provider_model_fallback,
             initial_history,
             history_mode,
@@ -1705,6 +1705,9 @@ impl ThreadManagerState {
             thread_extension_init,
             client_mcp_extensions,
         } = options;
+        if let Some(allowlist) = initial_history.get_resumed_mcp_server_allowlist() {
+            config.mcp_server_allowlist = Some(allowlist.iter().cloned().collect());
+        }
         let session_source = session_source.unwrap_or_else(|| self.session_source.clone());
         let environments = environments.unwrap_or_else(|| {
             default_thread_environment_selections(

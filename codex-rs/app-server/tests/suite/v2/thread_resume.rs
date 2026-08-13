@@ -3204,6 +3204,7 @@ async fn thread_resume_prefers_persisted_git_metadata_for_local_threads() -> Res
         base_instructions: None,
         dynamic_tools: None,
         selected_capability_roots: Vec::new(),
+        mcp_server_allowlist: None,
         memory_mode: None,
         history_mode: Default::default(),
         history_base: None,

@@ -262,6 +262,23 @@ impl McpManager {
                 .merged_with(&ConnectorSnapshot::from_plugin_sources(
                     selected_plugin_connector_sources,
                 ));
+        if let Some(allowlist) = config.mcp_server_allowlist.as_ref() {
+            let allowed_servers = mcp_config
+                .mcp_server_catalog
+                .configured_servers()
+                .into_iter()
+                .filter(|(name, _)| allowlist.contains(name))
+                .collect();
+            mcp_config.mcp_server_catalog = mcp_config
+                .mcp_server_catalog
+                .with_materialized_servers(allowed_servers);
+            mcp_config
+                .non_prefixed_mcp_tool_servers
+                .retain(|name| allowlist.contains(name));
+            if !allowlist.contains(CODEX_APPS_MCP_SERVER_NAME) {
+                mcp_config.connector_snapshot = ConnectorSnapshot::default();
+            }
+        }
         McpRuntimeProjection {
             config: mcp_config,
             plugins_available,

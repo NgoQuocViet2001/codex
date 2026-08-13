@@ -309,6 +309,7 @@ async fn thread_delete_with_non_local_thread_store_does_not_create_local_persist
             base_instructions: BaseInstructions::default(),
             dynamic_tools: Vec::new(),
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             multi_agent_version: None,
             history_mode: Default::default(),
             history_base: None,

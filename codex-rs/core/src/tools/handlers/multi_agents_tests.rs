@@ -68,6 +68,7 @@ use core_test_support::TempDirExt;
 use pretty_assertions::assert_eq;
 use serde::Deserialize;
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -279,6 +280,65 @@ async fn spawn_agent_rejects_when_message_and_items_are_both_set() {
 }
 
 #[tokio::test]
+async fn spawn_mcp_allowlist_inherits_normalizes_and_fails_closed() {
+    let (session, turn) = make_session_and_context().await;
+    let mut config = (*turn.config).clone();
+    let mut servers = config.mcp_servers.get().clone();
+    for (name, enabled) in [("alpha", true), ("beta", true), ("disabled", false)] {
+        servers.insert(
+            name.to_string(),
+            serde_json::from_value(json!({
+                "url": format!("https://{name}.invalid/mcp"),
+                "enabled": enabled,
+            }))
+            .expect("test MCP server configuration"),
+        );
+    }
+    config
+        .mcp_servers
+        .set(servers)
+        .expect("test MCP server configuration");
+
+    assert_eq!(
+        resolve_spawn_mcp_allowlist(&session, &config, None)
+            .await
+            .expect("omitted mcp_allow should inherit effective servers"),
+        BTreeSet::from(["alpha".to_string(), "beta".to_string()])
+    );
+    assert_eq!(
+        resolve_spawn_mcp_allowlist(
+            &session,
+            &config,
+            Some(&[" beta ".to_string(), "beta".to_string()]),
+        )
+        .await
+        .expect("explicit mcp_allow should trim and deduplicate names"),
+        BTreeSet::from(["beta".to_string()])
+    );
+    assert!(
+        resolve_spawn_mcp_allowlist(&session, &config, Some(&[]))
+            .await
+            .expect("empty mcp_allow should deny every MCP server")
+            .is_empty()
+    );
+
+    let err = resolve_spawn_mcp_allowlist(
+        &session,
+        &config,
+        Some(&["missing".to_string(), "disabled".to_string()]),
+    )
+    .await
+    .expect_err("unknown and disabled servers should fail closed");
+    assert_eq!(
+        err,
+        FunctionCallError::RespondToModel(
+            "unknown MCP server(s) in mcp_allow: disabled, missing. Available MCP servers: alpha, beta"
+                .to_string()
+        )
+    );
+}
+
+#[tokio::test]
 async fn spawn_agent_uses_explorer_role_and_preserves_approval_policy() {
     #[derive(Debug, Deserialize)]
     struct SpawnAgentResult {
@@ -294,6 +354,18 @@ async fn spawn_agent_uses_explorer_role_and_preserves_approval_policy() {
         built_in_model_providers(/* openai_base_url */ /*openai_base_url*/ None)["ollama"].clone();
     config.model_provider_id = "ollama".to_string();
     config.model_provider = provider_info.clone();
+    let mut servers = config.mcp_servers.get().clone();
+    servers.insert(
+        "parent-only".to_string(),
+        serde_json::from_value(json!({
+            "url": "https://parent-only.invalid/mcp",
+        }))
+        .expect("test MCP server configuration"),
+    );
+    config
+        .mcp_servers
+        .set(servers)
+        .expect("test MCP server configuration");
     config
         .permissions
         .approval_policy
@@ -308,7 +380,8 @@ async fn spawn_agent_uses_explorer_role_and_preserves_approval_policy() {
         "spawn_agent",
         function_payload(json!({
             "message": "inspect this repo",
-            "agent_type": "explorer"
+            "agent_type": "explorer",
+            "mcp_allow": []
         })),
     );
     let output = SpawnAgentHandler::default()
@@ -325,14 +398,26 @@ async fn spawn_agent_uses_explorer_role_and_preserves_approval_policy() {
             .as_deref()
             .is_some_and(|nickname| !nickname.is_empty())
     );
-    let snapshot = manager
+    let child = manager
         .get_thread(agent_id)
         .await
-        .expect("spawned agent thread should exist")
-        .config_snapshot()
-        .await;
+        .expect("spawned agent thread should exist");
+    let snapshot = child.config_snapshot().await;
     assert_eq!(snapshot.approval_policy, AskForApproval::OnRequest);
     assert_eq!(snapshot.model_provider_id, "ollama");
+    let child_config = child.config().await;
+    assert_eq!(
+        child_config.mcp_server_allowlist,
+        Some(BTreeSet::new()),
+        "an explicit empty mcp_allow must remain distinct from inherit-all"
+    );
+    let (runtime_mcp_config, _) = child
+        .runtime_mcp_config_and_context(child_config.as_ref())
+        .await;
+    assert!(
+        codex_mcp::configured_mcp_servers(&runtime_mcp_config).is_empty(),
+        "the denied parent MCP server must be removed before child startup"
+    );
 }
 
 #[tokio::test]

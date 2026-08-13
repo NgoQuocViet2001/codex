@@ -110,6 +110,7 @@ pub enum RolloutRecorderParams {
         base_instructions: BaseInstructions,
         dynamic_tools: Vec<DynamicToolSpec>,
         selected_capability_roots: Vec<SelectedCapabilityRoot>,
+        mcp_server_allowlist: Option<Vec<String>>,
         multi_agent_version: Option<MultiAgentVersion>,
         history_mode: ThreadHistoryMode,
         history_base: Option<HistoryPosition>,
@@ -206,6 +207,7 @@ impl RolloutRecorderParams {
             base_instructions,
             dynamic_tools,
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             multi_agent_version: None,
             history_mode: Default::default(),
             history_base: None,
@@ -245,6 +247,17 @@ impl RolloutRecorderParams {
         } = &mut self
         {
             *roots = selected_capability_roots;
+        }
+        self
+    }
+
+    pub fn with_mcp_server_allowlist(mut self, mcp_server_allowlist: Option<Vec<String>>) -> Self {
+        if let Self::Create {
+            mcp_server_allowlist: allowlist,
+            ..
+        } = &mut self
+        {
+            *allowlist = mcp_server_allowlist;
         }
         self
     }
@@ -832,6 +845,7 @@ impl RolloutRecorder {
                 base_instructions,
                 dynamic_tools,
                 selected_capability_roots,
+                mcp_server_allowlist,
                 multi_agent_version,
                 history_mode,
                 history_base,
@@ -873,6 +887,7 @@ impl RolloutRecorder {
                         Some(dynamic_tools)
                     },
                     selected_capability_roots,
+                    mcp_server_allowlist,
                     memory_mode: (!config.generate_memories()).then_some("disabled".to_string()),
                     history_mode,
                     history_base,
