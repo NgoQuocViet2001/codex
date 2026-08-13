@@ -747,6 +747,10 @@ impl Session {
                             },
                             dynamic_tools: session_configuration.dynamic_tools.clone(),
                             selected_capability_roots: selected_capability_roots.clone(),
+                            mcp_server_allowlist: config
+                                .mcp_server_allowlist
+                                .as_ref()
+                                .map(|allowlist| allowlist.iter().cloned().collect()),
                             multi_agent_version: initial_multi_agent_version,
                             history_mode: session_configuration.history_mode,
                             history_base: match &fork_persistence {

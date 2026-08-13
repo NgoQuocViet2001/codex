@@ -120,6 +120,8 @@ async fn handle_spawn_agent(
         turn.as_ref(),
         step_context.environments.primary(),
     )?;
+    config.mcp_server_allowlist =
+        Some(resolve_spawn_mcp_allowlist(&session, &turn.config, args.mcp_allow.as_deref()).await?);
 
     let result = Box::pin(session.services.agent_control.spawn_agent_with_metadata(
         config,
@@ -240,6 +242,7 @@ struct SpawnAgentArgs {
     model: Option<String>,
     reasoning_effort: Option<ReasoningEffort>,
     service_tier: Option<String>,
+    mcp_allow: Option<Vec<String>>,
     #[serde(default)]
     fork_context: bool,
 }

@@ -2258,6 +2258,7 @@ async fn create_paginated_subagent_thread(
             base_instructions: BaseInstructions::default(),
             dynamic_tools: Vec::new(),
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             multi_agent_version: None,
             history_mode: ThreadHistoryMode::Paginated,
             history_base,

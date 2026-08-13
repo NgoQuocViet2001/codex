@@ -92,6 +92,9 @@ pub struct CreateThreadParams {
     /// Environment-qualified capability roots selected for this thread.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub selected_capability_roots: Vec<SelectedCapabilityRoot>,
+    /// Exact MCP capability grant to persist for this thread.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mcp_server_allowlist: Option<Vec<String>>,
     /// Multi-agent runtime selected when the thread was created.
     pub multi_agent_version: Option<MultiAgentVersion>,
     /// Persisted thread history contract selected when the thread was created.

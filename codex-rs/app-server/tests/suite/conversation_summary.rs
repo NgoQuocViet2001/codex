@@ -133,6 +133,7 @@ async fn get_conversation_summary_by_thread_id_reads_pathless_store_thread() -> 
             base_instructions: BaseInstructions::default(),
             dynamic_tools: Vec::new(),
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             multi_agent_version: None,
             history_mode: Default::default(),
             history_base: None,

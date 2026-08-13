@@ -341,6 +341,7 @@ fn write_rollout_with_user_message(
                     base_instructions: None,
                     dynamic_tools: None,
                     selected_capability_roots: Vec::new(),
+                    mcp_server_allowlist: None,
                     memory_mode: None,
                     history_mode,
                     history_base: None,

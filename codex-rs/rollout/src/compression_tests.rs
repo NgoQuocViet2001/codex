@@ -711,6 +711,7 @@ fn write_rollout(path: &std::path::Path, thread_id: ThreadId, message: &str) -> 
             base_instructions: None,
             dynamic_tools: None,
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             memory_mode: None,
             history_mode: Default::default(),
             history_base: None,

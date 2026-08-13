@@ -137,6 +137,7 @@ mod tests {
                     base_instructions: BaseInstructions::default(),
                     dynamic_tools: Vec::new(),
                     selected_capability_roots: Vec::new(),
+                    mcp_server_allowlist: None,
                     multi_agent_version: None,
                     history_mode: ThreadHistoryMode::Legacy,
                     history_base: None,
@@ -399,6 +400,7 @@ mod tests {
             base_instructions: BaseInstructions::default(),
             dynamic_tools: Vec::new(),
             selected_capability_roots: Vec::new(),
+            mcp_server_allowlist: None,
             multi_agent_version: None,
             history_mode,
             history_base: None,
@@ -519,6 +521,7 @@ impl InMemoryThreadStore {
             base_instructions: Some(params.base_instructions.clone()),
             dynamic_tools: (!params.dynamic_tools.is_empty()).then(|| params.dynamic_tools.clone()),
             selected_capability_roots: params.selected_capability_roots.clone(),
+            mcp_server_allowlist: params.mcp_server_allowlist.clone(),
             memory_mode: matches!(params.metadata.memory_mode, ThreadMemoryMode::Disabled)
                 .then_some("disabled".to_string()),
             history_mode: params.history_mode,

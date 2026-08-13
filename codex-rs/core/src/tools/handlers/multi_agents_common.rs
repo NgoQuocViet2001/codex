@@ -26,6 +26,7 @@ use codex_protocol::protocol::SubAgentSource;
 use codex_protocol::user_input::UserInput;
 use serde::Serialize;
 use serde_json::Value as JsonValue;
+use std::collections::BTreeSet;
 
 /// Minimum wait timeout to prevent tight polling loops from burning CPU.
 pub(crate) const MIN_WAIT_TIMEOUT_MS: i64 = DEFAULT_MULTI_AGENT_V2_MIN_WAIT_TIMEOUT_MS;
@@ -133,6 +134,49 @@ pub(crate) fn thread_spawn_source(
         agent_nickname: None,
         agent_role: agent_role.map(str::to_string),
     }))
+}
+
+pub(crate) async fn resolve_spawn_mcp_allowlist(
+    session: &Session,
+    parent_config: &Config,
+    requested: Option<&[String]>,
+) -> Result<BTreeSet<String>, FunctionCallError> {
+    let mcp_config = session.runtime_mcp_config(parent_config).await;
+    let auth = session.services.auth_manager.auth().await;
+    let available = codex_mcp::effective_mcp_servers(&mcp_config, auth.as_ref())
+        .into_iter()
+        .filter_map(|(name, server)| server.enabled().then_some(name))
+        .collect::<BTreeSet<_>>();
+    let Some(requested) = requested else {
+        return Ok(available);
+    };
+
+    let mut normalized = BTreeSet::new();
+    for name in requested {
+        let name = name.trim();
+        if name.is_empty() {
+            return Err(FunctionCallError::RespondToModel(
+                "mcp_allow entries must be non-empty MCP server names".to_string(),
+            ));
+        }
+        normalized.insert(name.to_string());
+    }
+    let unknown = normalized
+        .difference(&available)
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unknown.is_empty() {
+        let available = if available.is_empty() {
+            "none".to_string()
+        } else {
+            available.into_iter().collect::<Vec<_>>().join(", ")
+        };
+        return Err(FunctionCallError::RespondToModel(format!(
+            "unknown MCP server(s) in mcp_allow: {}. Available MCP servers: {available}",
+            unknown.join(", ")
+        )));
+    }
+    Ok(normalized)
 }
 
 pub(crate) fn parse_collab_input(

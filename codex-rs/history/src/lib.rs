@@ -358,6 +358,11 @@ impl InitialHistory {
             .and_then(|meta| meta.parent_thread_id)
     }
 
+    pub fn get_resumed_mcp_server_allowlist(&self) -> Option<&[String]> {
+        self.get_resumed_session_meta()
+            .and_then(|meta| meta.mcp_server_allowlist.as_deref())
+    }
+
     fn get_session_meta(&self) -> Option<&SessionMeta> {
         match self {
             Self::New | Self::Cleared => None,

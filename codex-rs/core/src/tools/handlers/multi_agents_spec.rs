@@ -625,6 +625,16 @@ fn spawn_agent_common_properties_v1(agent_type_description: &str) -> BTreeMap<St
                 SPAWN_AGENT_SERVICE_TIER_OVERRIDE_DESCRIPTION.to_string(),
             )),
         ),
+        (
+            "mcp_allow".to_string(),
+            JsonSchema::array(
+                JsonSchema::string(None),
+                Some(
+                    "Exact MCP server names the child may use. Omit to inherit the parent's currently effective servers; pass an empty array for no MCP. Unknown names fail the spawn."
+                        .to_string(),
+                ),
+            ),
+        ),
     ])
 }
 
@@ -668,6 +678,16 @@ fn spawn_agent_common_properties_v2(agent_type_description: &str) -> BTreeMap<St
             JsonSchema::string(Some(
                 SPAWN_AGENT_SERVICE_TIER_OVERRIDE_DESCRIPTION.to_string(),
             )),
+        ),
+        (
+            "mcp_allow".to_string(),
+            JsonSchema::array(
+                JsonSchema::string(None),
+                Some(
+                    "Exact MCP server names the child may use. Omit to inherit the parent's currently effective servers; pass an empty array for no MCP. Unknown names fail the spawn."
+                        .to_string(),
+                ),
+            ),
         ),
     ])
 }

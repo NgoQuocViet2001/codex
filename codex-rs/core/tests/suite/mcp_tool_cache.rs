@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -99,6 +100,76 @@ async fn wait_for_new_pid(
     })
     .await
     .context("timed out waiting for a new MCP server process")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn empty_subagent_mcp_allowlist_starts_no_mcp_process() -> anyhow::Result<()> {
+    skip_if_wine_exec!(
+        Ok(()),
+        "requires a Windows test_stdio_server in the Wine-exec environment"
+    );
+    skip_if_no_network!(Ok(()));
+
+    let responses_server = responses::start_mock_server().await;
+    let command = remote_aware_stdio_server_bin()?;
+    let environment_id = remote_aware_environment_id();
+    let fixture = test_codex()
+        .with_config(move |config| {
+            let pid_file = config.cwd.join("mcp.pid");
+            let mut servers = config.mcp_servers.get().clone();
+            servers.insert(
+                SERVER_NAME.to_string(),
+                serde_json::from_value(json!({
+                    "command": command,
+                    "environment_id": environment_id,
+                    "env": { "MCP_TEST_PID_FILE": pid_file },
+                    "enabled_tools": ["echo"],
+                    "startup_timeout_sec": 10,
+                }))
+                .expect("test MCP server configuration"),
+            );
+            config
+                .mcp_servers
+                .set(servers)
+                .expect("test MCP server configuration");
+        })
+        .build_with_auto_env(&responses_server)
+        .await?;
+    let fs = fixture.fs();
+    let pid_file = PathUri::from_host_native_path(fixture.config.cwd.join("mcp.pid"))?;
+    let root_pid = wait_for_new_pid(fs.as_ref(), &pid_file, /*previous_pid*/ None).await?;
+    wait_for_mcp_server(&fixture.codex, SERVER_NAME).await?;
+
+    let mut child_config = fixture.config.clone();
+    child_config.mcp_server_allowlist = Some(BTreeSet::new());
+    let NewThread { thread: child, .. } = fixture
+        .thread_manager
+        .start_thread(StartThreadOptions {
+            session_source: Some(SessionSource::SubAgent(SubAgentSource::ThreadSpawn {
+                parent_thread_id: fixture.session_configured.thread_id,
+                depth: 1,
+                agent_path: None,
+                agent_nickname: None,
+                agent_role: None,
+            })),
+            ..StartThreadOptions::new(child_config)
+        })
+        .await?;
+
+    let (runtime_mcp_config, _) = child.current_mcp_config_and_runtime_context().await;
+    assert!(
+        codex_mcp::configured_mcp_servers(runtime_mcp_config.as_ref()).is_empty(),
+        "deny-all must filter the MCP catalog before startup"
+    );
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert_eq!(
+        fs.read_file_text(&pid_file, /*sandbox*/ None).await?.trim(),
+        root_pid,
+        "deny-all subagents must not start another MCP server process"
+    );
+
+    child.shutdown_and_wait().await?;
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

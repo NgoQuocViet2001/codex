@@ -97,6 +97,8 @@ async fn handle_spawn_agent(
         turn.as_ref(),
         step_context.environments.primary(),
     )?;
+    config.mcp_server_allowlist =
+        Some(resolve_spawn_mcp_allowlist(&session, &turn.config, args.mcp_allow.as_deref()).await?);
 
     let spawn_source = thread_spawn_source(
         session.thread_id,
@@ -198,6 +200,7 @@ struct SpawnAgentArgs {
     model: Option<String>,
     reasoning_effort: Option<ReasoningEffort>,
     service_tier: Option<String>,
+    mcp_allow: Option<Vec<String>>,
     fork_turns: Option<String>,
     fork_context: Option<bool>,
 }
